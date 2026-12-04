@@ -164,6 +164,29 @@ describe('shouldPublish', () => {
 });
 
 describe('applyLearnedScene', () => {
+  it('keeps a ptUrl command when a later update does not repeat it', () => {
+    const learned = applyLearnedScene(undefined, {
+      deviceId: GARAGE_ID,
+      deviceName: 'Curtain Lights',
+      sceneName: 'Xmas',
+      code: ['one', 'two'],
+      command: 'ptUrl'
+    });
+
+    const bright = applyLearnedScene(learned.scene, {
+      deviceId: GARAGE_ID,
+      deviceName: 'Curtain Lights',
+      sceneName: 'Xmas',
+      brightness: 25
+    });
+
+    assert.equal(learned.scene.command, 'ptUrl');
+    assert.equal(bright.changed, true);
+    assert.equal(bright.scene.command, 'ptUrl');
+    assert.equal(bright.scene.brightness, 25);
+    assert.deepEqual(bright.scene.code, ['one', 'two']);
+  });
+
   it('learns and persists an ignored-device scene', () => {
     const { scene, changed } = applyLearnedScene(undefined, {
       deviceId: GARAGE_ID,

@@ -4,7 +4,9 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const {
   extractTtrBrightness,
-  brightnessFromRule
+  extractTtrCommands,
+  brightnessFromRule,
+  tokenFromCacheValue
 } = require('../lib/ttr-http');
 
 describe('extractTtrBrightness', () => {
@@ -63,5 +65,102 @@ describe('extractTtrBrightness', () => {
     assert.equal(brightnessFromRule({
       iotMsg: '{"msg":{"cmd":"turn","data":{"val":1}}}'
     }), undefined);
+  });
+});
+
+describe('extractTtrCommands', () => {
+  it('keeps a user ptUrl scene and prefers ptReal when both exist', () => {
+    const rows = extractTtrCommands([
+      {
+        oneClicks: [
+          {
+            name: 'Xmas',
+            iotRules: [
+              {
+                deviceObj: {
+                  name: 'Curtain Lights',
+                  device: '19:64:C4:75:C5:E7:5A:3E',
+                  sku: 'H70B3'
+                },
+                rule: [
+                  {
+                    iotMsg: JSON.stringify({
+                      msg: { cmd: 'turn', data: { val: 1 } }
+                    })
+                  },
+                  {
+                    iotMsg: JSON.stringify({
+                      msg: { cmd: 'ptUrl', data: { value: ['one', 'two'] } }
+                    })
+                  }
+                ]
+              },
+              {
+                deviceObj: { name: 'House Lights', device: '23:D7:E9:D9:3C:8D:29:25' },
+                rule: [
+                  {
+                    iotMsg: JSON.stringify({
+                      msg: { cmd: 'ptUrl', data: { value: ['skip'] } }
+                    })
+                  },
+                  {
+                    iotMsg: JSON.stringify({
+                      msg: { cmd: 'ptReal', data: { command: ['aaa'] } }
+                    })
+                  }
+                ]
+              }
+            ],
+            execRules: [
+              {
+                devices: [
+                  {
+                    deviceName: 'Preset Light',
+                    sku: 'H618A',
+                    rule: {
+                      iotMsg: JSON.stringify({
+                        msg: { cmd: 'ptUrl', data: { value: ['preset'] } }
+                      })
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]);
+
+    assert.deepEqual(rows, [
+      {
+        deviceName: 'Curtain Lights',
+        deviceId: '19:64:C4:75:C5:E7:5A:3E',
+        sku: 'H70B3',
+        sceneName: 'Xmas',
+        command: 'ptUrl',
+        code: ['one', 'two']
+      },
+      {
+        deviceName: 'House Lights',
+        deviceId: '23:D7:E9:D9:3C:8D:29:25',
+        sku: '',
+        sceneName: 'Xmas',
+        command: 'ptReal',
+        code: ['aaa']
+      }
+    ]);
+  });
+});
+
+describe('tokenFromCacheValue', () => {
+  it('uses the account token now that the old tap-to-run slot is empty', () => {
+    assert.equal(
+      tokenFromCacheValue('topic:::account-token:::user:::id:::endpoint:::pass:::'),
+      'account-token'
+    );
+    assert.equal(
+      tokenFromCacheValue('topic::::::::::::::::::legacy-token'),
+      'legacy-token'
+    );
   });
 });

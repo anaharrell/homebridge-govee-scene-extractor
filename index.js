@@ -29,6 +29,7 @@ const {
 } = require('./lib/state');
 const {
   extractTtrBrightness,
+  extractTtrCommands,
   fetchTtrComponents,
   goveeClientId,
   goveeUsernameFromConfig,
@@ -495,9 +496,26 @@ class GoveeSceneExtractor {
     if (parsed.type !== 'scene' && parsed.type !== 'brightness')
       return;
 
-    const { deviceName, sceneName, code, brightness } = parsed;
-    const seenAt = parseHomebridgeTime(line);
+    this.rememberScene({
+      deviceName: parsed.deviceName,
+      sceneName: parsed.sceneName,
+      code: parsed.code,
+      brightness: parsed.brightness,
+      seenAt: parseHomebridgeTime(line),
+      reconcile
+    });
+  }
 
+  rememberScene({
+    deviceName,
+    sceneName,
+    code,
+    command,
+    deviceId,
+    brightness,
+    seenAt,
+    reconcile = true
+  }) {
     if (shouldSkipDeleted(this.deletedScenes, deviceName, sceneName, seenAt))
       return;
 
@@ -514,11 +532,13 @@ class GoveeSceneExtractor {
         );
     }
 
-    const id = resolveDeviceId(
-      deviceName,
-      this.associations(),
-      this.deviceMap[deviceName]
-    );
+    const id = hasDeviceId(deviceId)
+      ? deviceId
+      : resolveDeviceId(
+        deviceName,
+        this.associations(),
+        this.deviceMap[deviceName]
+      );
     const sceneKeyValue = this.key(deviceName, sceneName);
     const previous = this.scenes.get(sceneKeyValue);
     const { scene, changed, touch } = applyLearnedScene(previous, {
@@ -526,6 +546,7 @@ class GoveeSceneExtractor {
       deviceName,
       sceneName,
       code,
+      command,
       brightness,
       lastSeen: seenAt
     });
@@ -767,6 +788,17 @@ class GoveeSceneExtractor {
         this.api.hap.uuid.generate.bind(this.api.hap.uuid)
       );
       const components = await fetchTtrComponents({ token, clientId });
+
+      for (const row of extractTtrCommands(components)) {
+        this.rememberScene({
+          deviceName: row.deviceName,
+          sceneName: row.sceneName,
+          code: row.code,
+          command: row.command,
+          deviceId: row.deviceId
+        });
+      }
+
       const rows = extractTtrBrightness(components);
       let changed = 0;
 
@@ -796,7 +828,7 @@ class GoveeSceneExtractor {
       if (changed)
         this.save();
     } catch (e) {
-      this.log.debug(`TTR brightness refresh: ${e.message}`);
+      this.log.warn(`TTR refresh: ${e.message}`);
     } finally {
       this.ttrRefreshBusy = false;
     }
@@ -866,9 +898,13 @@ class GoveeSceneExtractor {
     }
 
     await new Promise(resolve => setTimeout(resolve, 150));
-    await this.sendLan(device.ip, 'ptReal', {
-      command: scene.code
-    });
+    await this.sendLan(
+      device.ip,
+      scene.command === 'ptUrl' ? 'ptUrl' : 'ptReal',
+      scene.command === 'ptUrl'
+        ? { value: scene.code }
+        : { command: scene.code }
+    );
 
     this.log.info(
       `Sent "${scene.sceneName}" to ${scene.deviceName} over LAN` +

@@ -22,18 +22,18 @@ This plugin requires the stock [homebridge-govee](https://github.com/homebridge-
 
 ## What to know
 
-- Check a device or scene in the plugin UI to put it in HomeKit. Changes apply in about a second.
+- Each light needs LAN Control turned on in the Govee app. This plugin only sends scenes to an address found by the LAN scan. A light with LAN Control off never gets an address, so its part of a Tap-to-Run is skipped. Restart the scene extractor after you turn it on.
 - Tap-to-Run/Scenes across multiple devices will only be one Switch in HomeKit. Flipping that switch sends every linked recipe that is checked and has a LAN IP, even if that device is unchecked.
 - Brightness is a separate Govee command. We send it over LAN when a dump includes it. The UI shows `Brightness: N%` on those rows.
 - Remove drops a scene from this plugin. If Govee still has that Tap-to-Run, the next discovery brings it back.
-- New or edited Tap-to-Runs appear only when stock Govee refetches them (child-bridge start). Restart Govee after you add a TTR. Brightness is read from that same TTR list.
+- New or edited Tap-to-Runs, including `ptUrl` scenes and brightness, are read from Govee's Tap-to-Run list when this plugin starts and again when stock Govee finishes setup. Restart the scene extractor after you add one.
 
 ## How it works
 
-1. Stock Govee dumps Tap-to-Run rules at startup (`[AWS]` scene codes, and `ttr rule debug` when debug is on).
-2. This plugin harvests those lines, associates device names to ids (stock Govee `lightDevices`, then optional `deviceMap`), and matches LAN IPs from a short UDP scan.
+1. Stock Govee dumps Tap-to-Run rules at startup (`[AWS]` `ptReal` scene codes, and `ttr rule debug` when debug is on). This plugin also reads the same Tap-to-Run list Govee fetched, which is where `ptUrl` scenes (such as curtain lights) are found. Stock Govee does not log those.
+2. It associates device names to ids (stock Govee `lightDevices`, then optional `deviceMap`), and matches LAN IPs from a short UDP scan.
 3. HomeKit gets one switch per scene name. The switch UUID is `govee-scene-extractor:<deviceId>:<sceneName>` for the chosen owner device.
-4. On press: LAN turn on, then brightness if known, then the captured `ptReal` animation, per linked device.
+4. On press: LAN turn on, then brightness if known, then the captured `ptReal` or `ptUrl` scene, per linked device.
 
 Plugin state lives in `~/.homebridge/govee-scene-extractor/state.json`. That is a sibling of stock Govee's `bwp91_cache` folder, not inside HAP `persist/`.
 
