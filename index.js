@@ -35,6 +35,7 @@ const {
   goveeUsernameFromConfig,
   readCachedTtrToken
 } = require('./lib/ttr-http');
+const { sendCloudScenes } = require('./lib/cloud');
 
 const PN = 'homebridge-govee-scene-extractor';
 const PL = 'GoveeSceneExtractor';
@@ -511,6 +512,8 @@ class GoveeSceneExtractor {
     sceneName,
     code,
     command,
+    cloudTopic,
+    cloudMessages,
     deviceId,
     brightness,
     seenAt,
@@ -547,6 +550,8 @@ class GoveeSceneExtractor {
       sceneName,
       code,
       command,
+      cloudTopic,
+      cloudMessages,
       brightness,
       lastSeen: seenAt
     });
@@ -795,6 +800,8 @@ class GoveeSceneExtractor {
           sceneName: row.sceneName,
           code: row.code,
           command: row.command,
+          cloudTopic: row.cloudTopic,
+          cloudMessages: row.cloudMessages,
           deviceId: row.deviceId
         });
       }
@@ -841,15 +848,34 @@ class GoveeSceneExtractor {
     const targets = ttrSendTargets(members, devices);
 
     if (!targets.length)
-      throw Error(`No LAN targets for ${sceneName}`);
+      throw Error(`No targets for ${sceneName}`);
+
+    const lan = [];
+    const cloud = [];
+
+    for (const scene of targets) {
+      if (this.devices.get(scene.deviceId)?.ip)
+        lan.push(scene);
+      else
+        cloud.push(scene);
+    }
 
     const errors = [];
 
-    for (const scene of targets) {
+    for (const scene of lan) {
       try {
         await this.send(scene);
       } catch (e) {
         errors.push(`${scene.deviceName}: ${e.message}`);
+      }
+    }
+
+    if (cloud.length) {
+      try {
+        await this.sendCloud(cloud);
+      } catch (e) {
+        for (const scene of cloud)
+          errors.push(`${scene.deviceName}: ${e.message}`);
       }
     }
 
@@ -877,6 +903,41 @@ class GoveeSceneExtractor {
           resolve();
       });
     });
+  }
+
+  cloudClientId() {
+    let config = {};
+
+    try {
+      config = JSON.parse(
+        fs.readFileSync(this.api.user.configPath(), 'utf8')
+      );
+    } catch (_) {}
+
+    return goveeClientId(
+      goveeUsernameFromConfig(config),
+      this.api.hap.uuid.generate.bind(this.api.hap.uuid)
+    );
+  }
+
+  async sendCloud(scenes) {
+    await sendCloudScenes({
+      storagePath: this.api.user.storagePath(),
+      persistPath: typeof this.api.user.persistPath === 'function'
+        ? this.api.user.persistPath()
+        : undefined,
+      clientId: this.cloudClientId(),
+      scenes
+    });
+
+    for (const scene of scenes) {
+      this.log.info(
+        `Sent "${scene.sceneName}" to ${scene.deviceName} over Govee cloud` +
+        (Number.isInteger(scene.brightness)
+          ? ` at ${scene.brightness}%.`
+          : '.')
+      );
+    }
   }
 
   async send(scene) {

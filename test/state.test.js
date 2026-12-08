@@ -187,6 +187,30 @@ describe('applyLearnedScene', () => {
     assert.deepEqual(bright.scene.code, ['one', 'two']);
   });
 
+  it('keeps cloud commands when a later update only adds brightness', () => {
+    const learned = applyLearnedScene(undefined, {
+      deviceId: GARAGE_ID,
+      deviceName: 'Office Downlight 03',
+      sceneName: 'Office White',
+      code: ['aaa'],
+      command: 'ptReal',
+      cloudTopic: 'GD/office-3',
+      cloudMessages: [{ msg: { cmd: 'ptReal' } }]
+    });
+    const bright = applyLearnedScene(learned.scene, {
+      deviceId: GARAGE_ID,
+      deviceName: 'Office Downlight 03',
+      sceneName: 'Office White',
+      brightness: 50
+    });
+
+    assert.equal(bright.changed, true);
+    assert.equal(bright.scene.cloudTopic, 'GD/office-3');
+    assert.equal(bright.scene.cloudMessages.length, 1);
+    assert.equal(bright.scene.brightness, 50);
+    assert.deepEqual(bright.scene.code, ['aaa']);
+  });
+
   it('learns and persists an ignored-device scene', () => {
     const { scene, changed } = applyLearnedScene(undefined, {
       deviceId: GARAGE_ID,
@@ -462,6 +486,29 @@ describe('planAccessoryReconciliation', () => {
 
     assert.equal(homebridgeTest.included, true);
     assert.deepEqual(result.desired, []);
+  });
+
+  it('desires a switch for an unchecked light that can only be reached through the cloud', () => {
+    const officeId = '1A:00:00:00:00:00:00:03';
+    const scene = {
+      deviceId: officeId,
+      deviceName: 'Office Downlight 03',
+      sceneName: 'Office White',
+      code: ['aaa'],
+      included: true,
+      cloudTopic: 'GD/office-3',
+      cloudMessages: [{ msg: { cmd: 'ptReal', data: { command: ['aaa'] } } }]
+    };
+    const result = plan([scene], {
+      [officeId]: {
+        id: officeId,
+        name: 'Office Downlight 03',
+        included: false
+      }
+    }, []);
+
+    assert.equal(result.desired.length, 1);
+    assert.equal(result.desired[0].scene.sceneName, 'Office White');
   });
 
   it('does not desire an excluded scene on an included device', () => {

@@ -6,6 +6,7 @@ const {
   extractTtrBrightness,
   extractTtrCommands,
   brightnessFromRule,
+  iotFromCacheValue,
   tokenFromCacheValue
 } = require('../lib/ttr-http');
 
@@ -150,6 +151,42 @@ describe('extractTtrCommands', () => {
       }
     ]);
   });
+
+  it('keeps the cloud topic and the stored commands for a light with no LAN control', () => {
+    const turn = { msg: { cmd: 'turn', data: { val: 1 }, accountTopic: 'account' } };
+    const scene = {
+      msg: { cmd: 'ptReal', data: { command: ['aaa', 'bbb'] }, accountTopic: 'account' }
+    };
+    const rows = extractTtrCommands([
+      {
+        oneClicks: [
+          {
+            name: 'Office White',
+            iotRules: [
+              {
+                deviceObj: {
+                  name: 'Office Downlight 03',
+                  device: '1A:48:DC:B4:D9:59:47:B4',
+                  sku: 'H601F',
+                  topic: 'GD/office-3'
+                },
+                rule: [
+                  { iotMsg: JSON.stringify(turn) },
+                  { iotMsg: JSON.stringify(scene) }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]);
+
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].command, 'ptReal');
+    assert.deepEqual(rows[0].code, ['aaa', 'bbb']);
+    assert.equal(rows[0].cloudTopic, 'GD/office-3');
+    assert.deepEqual(rows[0].cloudMessages, [turn, scene]);
+  });
 });
 
 describe('tokenFromCacheValue', () => {
@@ -162,5 +199,19 @@ describe('tokenFromCacheValue', () => {
       tokenFromCacheValue('topic::::::::::::::::::legacy-token'),
       'legacy-token'
     );
+  });
+});
+
+describe('iotFromCacheValue', () => {
+  it('reads the cloud endpoint saved next to the account token', () => {
+    assert.deepEqual(
+      iotFromCacheValue('topic:::account-token:::user:::42:::abc.iot.example:::secret:::'),
+      {
+        accountId: '42',
+        endpoint: 'abc.iot.example',
+        password: 'secret'
+      }
+    );
+    assert.equal(iotFromCacheValue('topic:::account-token:::user:::42:::'), null);
   });
 });

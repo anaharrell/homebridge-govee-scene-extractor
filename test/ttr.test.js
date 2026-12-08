@@ -6,7 +6,8 @@ const {
   accessoryUUIDSource,
   buildUiState,
   planAccessoryReconciliation,
-  ttrSendTargets
+  ttrSendTargets,
+  sendRoute
 } = require('../lib/state');
 
 const HOUSE_ID = '23:00:00:00:00:00:00:01';
@@ -112,6 +113,45 @@ describe('multi-device TTR', () => {
     ], devices);
 
     assert.deepEqual(targets.map(scene => scene.deviceName), ['House Lights']);
+  });
+
+  it('sends a light with no LAN address through the cloud and keeps LAN for the others', () => {
+    const officeId = '01:00:00:00:00:00:00:09';
+    const office = {
+      deviceId: officeId,
+      deviceName: 'Office Downlight 03',
+      sceneName: 'Office White',
+      code: ['aaa'],
+      included: true,
+      cloudTopic: 'GD/office-3',
+      cloudMessages: [{ msg: { cmd: 'ptReal' } }]
+    };
+    const map = {
+      ...devices,
+      [officeId]: {
+        id: officeId,
+        name: 'Office Downlight 03',
+        included: false
+      }
+    };
+    const targets = ttrSendTargets([houseComingHome, office], map);
+
+    assert.deepEqual(
+      targets.map(scene => scene.deviceName).sort(),
+      ['House Lights', 'Office Downlight 03']
+    );
+    assert.equal(sendRoute(houseComingHome, map[HOUSE_ID]), 'lan');
+    assert.equal(sendRoute(office, map[officeId]), 'cloud');
+  });
+
+  it('does not use the cloud when the light already has a LAN address', () => {
+    const scene = {
+      ...houseComingHome,
+      cloudTopic: 'GD/house',
+      cloudMessages: [{ msg: { cmd: 'ptReal' } }]
+    };
+
+    assert.equal(sendRoute(scene, devices[HOUSE_ID]), 'lan');
   });
 
   it('marks linked scenes in the UI', () => {
